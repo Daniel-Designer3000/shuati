@@ -2,11 +2,7 @@
 
 > 毛概 / 马原期末复习刷题网页：手机打开即用，练习、模拟、艾宾浩斯复习、错题本都在这一个页面里。
 
-[![在线刷题](https://img.shields.io/badge/在线刷题-daniel--designer3000.github.io%2Fshuati-1e7a53?style=for-the-badge&logo=githubpages&logoColor=white)](https://daniel-designer3000.github.io/shuati/)
-![题库](https://img.shields.io/badge/题库-710_题-9a2e24?style=flat-square)
-![模拟训练](https://img.shields.io/badge/模拟训练-85_题_·_限时_40_分钟-285b88?style=flat-square)
-![单文件](https://img.shields.io/badge/单文件_HTML-无后端_·_免登录-1e7a53?style=flat-square)
-![主题](https://img.shields.io/badge/主题-浅色_/_深色_/_跟随系统-7b8581?style=flat-square)
+**在线使用** · **710 题** · **85 题限时 40 分钟模拟** · **艾宾浩斯记忆曲线复习** · **错题本** · **单文件离线可用** · **浅色 / 深色主题**
 
 ## 👉 立即使用
 
@@ -15,11 +11,11 @@
 手机、电脑浏览器打开即可，不用注册、不用登录、不用装 App，所有学习记录只保存在你自己的浏览器里。
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="19%" alt="首页">
-  <img src="docs/screenshots/quiz.png" width="19%" alt="答题与解析">
-  <img src="docs/screenshots/review.png" width="19%" alt="艾宾浩斯复习">
-  <img src="docs/screenshots/result.png" width="19%" alt="答题结果">
-  <img src="docs/screenshots/theme_dark.png" width="19%" alt="深色主题与外观设置">
+  <img src="https://daniel-designer3000.github.io/shuati/docs/screenshots/home.png" width="19%" alt="首页">
+  <img src="https://daniel-designer3000.github.io/shuati/docs/screenshots/quiz.png" width="19%" alt="答题与解析">
+  <img src="https://daniel-designer3000.github.io/shuati/docs/screenshots/review.png" width="19%" alt="艾宾浩斯复习">
+  <img src="https://daniel-designer3000.github.io/shuati/docs/screenshots/result.png" width="19%" alt="答题结果">
+  <img src="https://daniel-designer3000.github.io/shuati/docs/screenshots/theme_dark.png" width="19%" alt="深色主题与外观设置">
 </p>
 
 ## ✨ 功能一览
@@ -78,7 +74,7 @@
 ```
 index.html            单文件应用（题库数据 + 样式 + 逻辑全部内嵌）
 .nojekyll             GitHub Pages 配置
-docs/screenshots/     README 中展示的界面截图
+docs/screenshots/     README 中展示的界面截图（通过 GitHub Pages 访问）
 ```
 
 ## ⚠️ 声明
