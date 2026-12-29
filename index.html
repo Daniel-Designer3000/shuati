@@ -548,16 +548,23 @@
       g.amap[q.assignment]++;
     });
     var cur = S.scope || 'all';
+    var hasChapters = groups.some(function (g) { return !!g.chapter; });
     var html = '<option value="all"' + (cur === 'all' ? ' selected' : '') + '>全部题目（' + qs.length + ' 题）</option>';
-    groups.forEach(function (g) {
-      if (g.chapter) {
+    if (hasChapters) {
+      // 有章节的科目（毛概）：按整章练习，整章包含该章全部作业的题
+      groups.forEach(function (g) {
+        if (!g.chapter) return;
         html += '<option value="c:' + esc(g.chapter) + '"' + (cur === 'c:' + g.chapter ? ' selected' : '') + '>' + esc(g.chapter) + ' · 整章（' + g.total + ' 题）</option>';
-      }
-      g.assigns.forEach(function (a) {
-        var val = 'a:' + a;
-        html += '<option value="' + esc(val) + '"' + (cur === val ? ' selected' : '') + '>' + (g.chapter ? '　└ ' : '') + esc(a) + '（' + g.amap[a] + ' 题）</option>';
       });
-    });
+    } else {
+      // 无章节的科目（马原）：按套卷练习
+      groups.forEach(function (g) {
+        g.assigns.forEach(function (a) {
+          var val = 'a:' + a;
+          html += '<option value="' + esc(val) + '"' + (cur === val ? ' selected' : '') + '>' + esc(a) + '（' + g.amap[a] + ' 题）</option>';
+        });
+      });
+    }
     return html;
   }
 
@@ -696,6 +703,14 @@
   var SESS = {};
   try { SESS = JSON.parse(localStorage.getItem(SESS_KEY) || '{}') || {}; } catch (e) { SESS = {}; }
   if (SESS.r) { delete SESS.r; try { localStorage.setItem(SESS_KEY, JSON.stringify(SESS)); } catch (e) {} }   // 旧版混合科目的复习进度已作废
+  (function sessMigrate() {
+    // 毛概练习已改为只按整章筛选：清掉旧的按作业（p:mao:*:a:…）进度，避免出现无法进入的“未完成进度”
+    var changed = false;
+    Object.keys(SESS).forEach(function (k) {
+      if (k.indexOf('p:mao:') === 0 && k.indexOf(':a:') > 0) { delete SESS[k]; changed = true; }
+    });
+    if (changed) { try { localStorage.setItem(SESS_KEY, JSON.stringify(SESS)); } catch (e) {} }
+  })();
   function sessPersist() { try { localStorage.setItem(SESS_KEY, JSON.stringify(SESS)); } catch (e) {} }
   function sessKeyOf(mode, subject, ptype, extra) {
     if (mode === 'practice') return 'p:' + subject + ':' + ptype + (extra && extra !== 'all' ? ':' + extra : '');
@@ -1024,9 +1039,11 @@
       { type: 'multi', name: '练习多选题', desc: '选出全部正确选项后提交；少选、多选、错选均判错误。' },
       { type: 'judge', name: '练习判断题', desc: '判断题只有“对 / 错”两个选项，点击即判定。' }
     ];
+    var hasChapters = QS.some(function (q) { return q.subject === S.subject && q.chapter; });
     var scopeTip = scope === 'all'
-      ? '当前范围：<b>全部题目</b>（' + scopeTotal + ' 题）。也可以只练某一章或某一次作业。'
-      : '当前范围：<b>' + esc(scopeLabel(scope)) + '</b>（共 ' + scopeTotal + ' 题）。换一个范围会切换对应的题量和进度。';
+      ? (hasChapters ? '当前范围：<b>全部题目</b>（' + scopeTotal + ' 题）。也可以只练某一章（整章，包含该章全部作业的题）。'
+                     : '当前范围：<b>全部题目</b>（' + scopeTotal + ' 题）。也可以只练某一卷。')
+      : '当前范围：<b>' + esc(scopeLabel(scope)) + '</b>（' + (hasChapters ? '整章，' : '') + '共 ' + scopeTotal + ' 题）。换一个范围会切换对应的题量和进度。';
     var wrap = VIEWS.ptype;
     wrap.innerHTML = '' +
       '<div class="page-head">' +
