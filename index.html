@@ -233,6 +233,12 @@
   .mode-meta { color: var(--muted); font-size: 12.5px; }
   .mode-card .card-go, .ptype-card .card-go { color: var(--accent); margin-top: 8px; }
   .ptype-card { padding: 20px; }
+  .ptype-card:disabled { opacity: .5; cursor: not-allowed; }
+  .scope-box { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 13px 15px; margin-bottom: 14px; box-shadow: var(--shadow-sm); }
+  .scope-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .scope-label { font-size: 13.5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .scope-select { flex: 1; min-width: 0; max-width: 250px; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 10px; }
+  .scope-tip { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
   .ptype-count { font-size: 12.5px; color: var(--muted); font-weight: 600; letter-spacing: .03em; }
   .resume-chip { align-self: flex-start; font-size: 12px; font-weight: 700; color: var(--accent-strong); background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; margin-top: 2px; }
   .link-btn { background: none; border: 0; padding: 0; font-size: 12px; color: var(--muted); text-decoration: underline; cursor: pointer; white-space: nowrap; }
@@ -251,6 +257,8 @@
   .sub-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
   .sub-right { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; }
   .timer-chip { font-size: 12px; font-weight: 700; color: var(--accent-strong); background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .timer-chip.is-low { color: var(--bad); background: var(--bad-bg); }
+  .timeout-note { flex-basis: 100%; margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: var(--bad); }
   .kbd-hint { white-space: nowrap; }
   @media (max-width: 720px) { .kbd-hint { display: none; } }
   .peek-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; margin: 10px 0 12px; padding: 9px 12px; border-radius: 16px; background: var(--accent-soft); border: 1px solid var(--accent-track); color: var(--accent-strong); font-size: 12.5px; font-weight: 700; }
@@ -518,6 +526,41 @@
   BANK.subjects.forEach(function (s) { pools[s.id] = { single: [], multi: [], judge: [] }; });
   QS.forEach(function (q) { pools[q.subject][q.type].push(q); });
 
+  /* 练习范围筛选：'all' 全部 | 'c:章节' 某一章 | 'a:作业' 某一次作业 */
+  function scopeFilter(scope) {
+    if (!scope || scope === 'all') return function () { return true; };
+    if (scope.indexOf('c:') === 0) { var ch = scope.slice(2); return function (q) { return (q.chapter || '') === ch; }; }
+    if (scope.indexOf('a:') === 0) { var asg = scope.slice(2); return function (q) { return q.assignment === asg; }; }
+    return function () { return true; };
+  }
+  function scopeLabel(scope) {
+    if (!scope || scope === 'all') return '全部题目';
+    return scope.slice(2);
+  }
+  function scopeOptionsHtml(subject) {
+    var qs = QS.filter(function (q) { return q.subject === subject; });
+    var groups = [], gmap = {};
+    qs.forEach(function (q) {
+      var key = q.chapter || '';
+      if (!gmap[key]) { gmap[key] = { chapter: key, total: 0, assigns: [], amap: {} }; groups.push(gmap[key]); }
+      var g = gmap[key]; g.total++;
+      if (!g.amap[q.assignment]) { g.amap[q.assignment] = 0; g.assigns.push(q.assignment); }
+      g.amap[q.assignment]++;
+    });
+    var cur = S.scope || 'all';
+    var html = '<option value="all"' + (cur === 'all' ? ' selected' : '') + '>全部题目（' + qs.length + ' 题）</option>';
+    groups.forEach(function (g) {
+      if (g.chapter) {
+        html += '<option value="c:' + esc(g.chapter) + '"' + (cur === 'c:' + g.chapter ? ' selected' : '') + '>' + esc(g.chapter) + ' · 整章（' + g.total + ' 题）</option>';
+      }
+      g.assigns.forEach(function (a) {
+        var val = 'a:' + a;
+        html += '<option value="' + esc(val) + '"' + (cur === val ? ' selected' : '') + '>' + (g.chapter ? '　└ ' : '') + esc(a) + '（' + g.amap[a] + ' 题）</option>';
+      });
+    });
+    return html;
+  }
+
   var QID = {};
   QS.forEach(function (q) { QID[q.id] = q; });
   var PENDING_QS = QS.filter(function (q) { return q.pending; });
@@ -654,14 +697,14 @@
   try { SESS = JSON.parse(localStorage.getItem(SESS_KEY) || '{}') || {}; } catch (e) { SESS = {}; }
   if (SESS.r) { delete SESS.r; try { localStorage.setItem(SESS_KEY, JSON.stringify(SESS)); } catch (e) {} }   // 旧版混合科目的复习进度已作废
   function sessPersist() { try { localStorage.setItem(SESS_KEY, JSON.stringify(SESS)); } catch (e) {} }
-  function sessKeyOf(mode, subject, ptype, rvKind) {
-    if (mode === 'practice') return 'p:' + subject + ':' + ptype;
+  function sessKeyOf(mode, subject, ptype, extra) {
+    if (mode === 'practice') return 'p:' + subject + ':' + ptype + (extra && extra !== 'all' ? ':' + extra : '');
     if (mode === 'sim') return 's:' + subject;
     if (mode === 'wrong') return 'w:' + (subject || 'all');
-    if (mode === 'review') return 'r:' + (rvKind || 'due') + ':' + (subject || 'all');
+    if (mode === 'review') return 'r:' + (extra || 'due') + ':' + (subject || 'all');
     return '';
   }
-  function sessKey() { return sessKeyOf(S.mode, S.subject, S.ptype, S.rvKind); }
+  function sessKey() { return sessKeyOf(S.mode, S.subject, S.ptype, S.mode === 'review' ? S.rvKind : (S.mode === 'practice' ? S.scope : null)); }
   function sessDelete(key) { if (key && SESS[key]) { delete SESS[key]; sessPersist(); } }
   function sessSave() {
     var key = sessKey();
@@ -689,13 +732,14 @@
     if (!s) return null;
     return { done: (s.results || []).length, total: s.queue.length, idx: s.idx };
   }
-  function sessResume(key, mode, subject, ptype, rvKind) {
+  function sessResume(key, mode, subject, ptype, extra) {
     var s = sessGet(key);
     if (!s) return false;
     S.mode = mode;
     S.subject = subject || null;
     S.ptype = ptype || null;
-    S.rvKind = rvKind || null;
+    S.rvKind = mode === 'review' ? (extra || null) : null;
+    S.scope = mode === 'practice' ? (extra || 'all') : 'all';
     S.queue = s.queue.map(function (id) { return QID[id]; });
     S.results = s.results.map(function (r) { return { q: QID[r.q], selected: (r.sel || []).slice(), correct: !!r.ok }; });
     S.idx = s.idx;
@@ -712,7 +756,7 @@
   var S = {
     view: 'home', subject: null, mode: null, ptype: null, rvKind: null,
     queue: [], idx: 0, pending: [], answered: false, results: [], startTs: 0, elapsed: 0,
-    pendingBack: 'home', peek: null, _stash: null, fromReview: false
+    pendingBack: 'home', peek: null, _stash: null, fromReview: false, scope: 'all', timedOut: false
   };
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var VIEWS = {
@@ -949,7 +993,7 @@
         '<button class="mode-card" data-mode="sim" type="button">' +
           '<span class="mode-icon">' + icons.sim + '</span>' +
           '<span class="mode-name">模拟训练模式</span>' +
-          '<span class="mode-desc">随机抽取 ' + total + ' 题组成一套模拟卷，覆盖三种题型；完成后统计正确题数、错误题数、正确率与总分。</span>' +
+          '<span class="mode-desc">随机抽取 ' + total + ' 题组成一套模拟卷，覆盖三种题型；限时 40 分钟，到时自动交卷。完成后统计正确题数、错误题数、正确率与总分。</span>' +
           '<span class="mode-meta">单选 ' + plan.single + ' · 多选 ' + plan.multi + ' · 判断 ' + plan.judge + '（共 ' + total + ' 题）</span>' +
           (simInfo ? '<span class="resume-chip">上次进度 ' + simInfo.done + ' / ' + simInfo.total + ' 题 · 点击继续</span>' : '') +
           '<span class="card-go">' + (simInfo ? '继续模拟 →' : '开始模拟 →') + '</span>' +
@@ -959,7 +1003,7 @@
     wrap.querySelectorAll('.mode-card').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (btn.getAttribute('data-mode') === 'practice') {
-          S.mode = 'practice'; renderPtype(); show('ptype'); window.scrollTo(0, 0);
+          S.mode = 'practice'; S.scope = 'all'; renderPtype(); show('ptype'); window.scrollTo(0, 0);
         } else {
           startSim();
         }
@@ -969,12 +1013,20 @@
 
   /* ================= 练习：选择题型 ================= */
   function renderPtype() {
-    var s = SUBJECTS[S.subject], st = BANK.stats[S.subject];
+    var s = SUBJECTS[S.subject];
+    var scope = S.scope || 'all';
+    var flt = scopeFilter(scope);
+    var counts = {};
+    var scopeTotal = 0;
+    TYPE_ORDER.forEach(function (t) { counts[t] = pools[S.subject][t].filter(flt).length; scopeTotal += counts[t]; });
     var items = [
-      { type: 'single', name: '练习单选题', count: st.single, desc: '随机顺序逐题作答，点击选项立即判定并显示解析。' },
-      { type: 'multi', name: '练习多选题', count: st.multi, desc: '选出全部正确选项后提交；少选、多选、错选均判错误。' },
-      { type: 'judge', name: '练习判断题', count: st.judge, desc: '判断题只有“对 / 错”两个选项，点击即判定。' }
+      { type: 'single', name: '练习单选题', desc: '随机顺序逐题作答，点击选项立即判定并显示解析。' },
+      { type: 'multi', name: '练习多选题', desc: '选出全部正确选项后提交；少选、多选、错选均判错误。' },
+      { type: 'judge', name: '练习判断题', desc: '判断题只有“对 / 错”两个选项，点击即判定。' }
     ];
+    var scopeTip = scope === 'all'
+      ? '当前范围：<b>全部题目</b>（' + scopeTotal + ' 题）。也可以只练某一章或某一次作业。'
+      : '当前范围：<b>' + esc(scopeLabel(scope)) + '</b>（共 ' + scopeTotal + ' 题）。换一个范围会切换对应的题量和进度。';
     var wrap = VIEWS.ptype;
     wrap.innerHTML = '' +
       '<div class="page-head">' +
@@ -983,12 +1035,26 @@
         '<h1 class="page-title">选择题型</h1>' +
         '<p class="lede">每次进入会随机打乱题目顺序，答完一题立即判定，并显示正确答案和解析。</p>' +
       '</div>' +
+      '<div class="scope-box">' +
+        '<div class="scope-head">' +
+          '<label class="scope-label" for="scopeSelect">练习范围</label>' +
+          '<select id="scopeSelect" class="scope-select" aria-label="练习范围">' + scopeOptionsHtml(S.subject) + '</select>' +
+        '</div>' +
+        '<p class="scope-tip">' + scopeTip + '</p>' +
+      '</div>' +
       '<div class="ptype-grid">' +
         items.map(function (it) {
-          var pinfo = sessInfo(sessKeyOf('practice', S.subject, it.type));
+          var n = counts[it.type];
+          var pinfo = n > 0 ? sessInfo(sessKeyOf('practice', S.subject, it.type, scope)) : null;
+          if (n === 0) {
+            return '<button class="ptype-card" data-ptype="' + it.type + '" type="button" disabled>' +
+              '<span class="ptype-count">0 题 · 当前范围内没有此题型</span>' +
+              '<span class="ptype-name">' + it.name + '</span>' +
+            '</button>';
+          }
           return '' +
             '<button class="ptype-card" data-ptype="' + it.type + '" type="button">' +
-              '<span class="ptype-count">' + it.count + ' 题 · 随机顺序</span>' +
+              '<span class="ptype-count">' + n + ' 题 · 随机顺序</span>' +
               '<span class="ptype-name">' + it.name + '</span>' +
               '<span class="ptype-desc">' + it.desc + '</span>' +
               (pinfo ? '<span class="resume-chip">上次已答 ' + pinfo.done + ' / ' + pinfo.total + ' 题 · 点击继续</span>' : '') +
@@ -997,6 +1063,10 @@
         }).join('') +
       '</div>';
     $('#backMode', wrap).addEventListener('click', function () { renderMode(); show('mode'); window.scrollTo(0, 0); });
+    $('#scopeSelect', wrap).addEventListener('change', function (e) {
+      S.scope = e.target.value || 'all';
+      renderPtype();
+    });
     wrap.querySelectorAll('.ptype-card').forEach(function (btn) {
       btn.addEventListener('click', function () { startPractice(btn.getAttribute('data-ptype')); });
     });
@@ -1004,11 +1074,14 @@
 
   /* ================= session start ================= */
   function startPractice(type, forceNew) {
-    var key = sessKeyOf('practice', S.subject, type);
-    if (!forceNew && sessResume(key, 'practice', S.subject, type)) return;
+    var scope = S.scope || 'all';
+    var key = sessKeyOf('practice', S.subject, type, scope);
+    if (!forceNew && sessResume(key, 'practice', S.subject, type, scope)) return;
+    var pool = pools[S.subject][type].filter(scopeFilter(scope));
+    if (!pool.length) { sessDelete(key); return; }
     sessDelete(key);
-    S.mode = 'practice'; S.ptype = type;
-    S.queue = shuffle(pools[S.subject][type]);
+    S.mode = 'practice'; S.ptype = type; S.scope = scope;
+    S.queue = shuffle(pool);
     initQuiz();
   }
   function sampleSim(subject) {
@@ -1070,13 +1143,14 @@
     window.scrollTo(0, 0);
   }
   function initQuiz() {
-    S.idx = 0; S.pending = []; S.answered = false; S.results = []; S.startTs = Date.now();
+    S.idx = 0; S.pending = []; S.answered = false; S.results = []; S.startTs = Date.now(); S.timedOut = false;
     show('quiz');
     renderQuestion();
     window.scrollTo(0, 0);
   }
 
   /* ================= quiz ================= */
+  var SIM_LIMIT_SEC = 40 * 60;   // 模拟训练限时 40 分钟（倒计时，到 0 自动交卷）
   var quizTimer = null;
   function fmtClock(sec) {
     var m = Math.floor(sec / 60), s = sec % 60;
@@ -1088,9 +1162,14 @@
     stopQuizTimer();
     if (S.mode !== 'sim') return;
     function tick() {
+      if (S.view !== 'quiz' || S.mode !== 'sim') { stopQuizTimer(); return; }
+      var left = Math.max(0, SIM_LIMIT_SEC - Math.floor((Date.now() - S.startTs) / 1000));
       var el = document.getElementById('timerEl');
-      if (!el) return;
-      el.textContent = '用时 ' + fmtClock(Math.max(0, Math.floor((Date.now() - S.startTs) / 1000)));
+      if (el) {
+        el.textContent = '剩余 ' + fmtClock(left);
+        el.classList.toggle('is-low', left <= 300);
+      }
+      if (left <= 0) { stopQuizTimer(); finishSession(true); }
     }
     tick();
     quizTimer = window.setInterval(tick, 1000);
@@ -1401,9 +1480,11 @@
   }
 
   /* ================= result ================= */
-  function finishSession() {
+  function finishSession(timedOut) {
+    stopQuizTimer();
     sessDelete(sessKey());
-    S.elapsed = Math.max(1, Math.round((Date.now() - S.startTs) / 1000));
+    S.timedOut = !!timedOut;
+    S.elapsed = timedOut ? SIM_LIMIT_SEC : Math.max(1, Math.round((Date.now() - S.startTs) / 1000));
     S.answered = false;
     renderResult();
     show('result');
@@ -1411,9 +1492,10 @@
   }
 
   function renderResult() {
-    var total = S.results.length;
+    var total = S.queue.length;
     var correct = S.results.filter(function (r) { return r.correct; }).length;
     var wrong = total - correct;
+    var unansweredN = Math.max(0, total - S.results.length);
     var pct = total ? Math.round(correct / total * 100) : 0;
     var timeStr = fmtDuration(S.elapsed || 1);
     var isSim = S.mode === 'sim';
@@ -1429,8 +1511,12 @@
       var c = rs.filter(function (r) { return r.correct; }).length;
       return { type: t, total: ids.length, correct: c, pct: Math.round(c / ids.length * 100) };
     }).filter(Boolean);
-    var wrongList = S.results.map(function (r, i) { return { q: r.q, selected: r.selected, correct: r.correct, no: i + 1 }; })
-      .filter(function (r) { return !r.correct; });
+    var allRows = S.queue.map(function (q, i) {
+      var r = S.results[i];
+      return r ? { q: q, selected: r.selected, correct: r.correct, no: i + 1 }
+               : { q: q, selected: [], correct: false, no: i + 1, unanswered: true };
+    });
+    var wrongList = allRows.filter(function (r) { return !r.correct; });
 
     var tiles = isSim
       ? [['正确题数', correct + ' 题'], ['错误题数', wrong + ' 题'], ['正确率', pct + '%'], ['用时', timeStr]]
@@ -1459,7 +1545,7 @@
             (mark ? '<span class="rv-mark ' + (r.correct ? 'ok' : 'no') + '" aria-label="' + (r.correct ? '回答正确' : '回答错误') + '">' + (r.correct ? '✓' : '✕') + '</span>' : '') +
             '<span class="badge type-' + q.type + ' sm">' + TYPE_LABEL[q.type] + '</span>' +
             '<span class="review-stem">' + esc(q.stem) + '</span>' +
-            '<span class="review-ans">你选 ' + esc(fmtAns(q, my)) + ' → 正确 ' + esc(fmtAns(q, q.answer)) + '</span>' +
+            '<span class="review-ans">' + (r.unanswered ? '未作答' : '你选 ' + esc(fmtAns(q, my))) + ' → 正确 ' + esc(fmtAns(q, q.answer)) + '</span>' +
           '</summary>' +
           '<div class="review-body">' +
             '<div class="review-options">' + reviewOptionsHtml(q, my) + '</div>' +
@@ -1477,6 +1563,7 @@
       '<div class="result-hero">' +
         '<div class="hero-figure">' + heroFigure + '</div>' +
         '<div class="hero-sub">' + esc(heroLabel) + '</div>' +
+        (S.timedOut ? '<p class="timeout-note">⏰ 40 分钟时间到，已自动交卷' + (unansweredN ? '：未作答 ' + unansweredN + ' 题，按答错计。' : '。') + '</p>' : '') +
       '</div>' +
       '<div class="tiles">' +
         tiles.map(function (t) { return '<div class="tile"><div class="tile-label">' + t[0] + '</div><div class="tile-value">' + t[1] + '</div></div>'; }).join('') +
@@ -1499,7 +1586,7 @@
       '</div>' +
       '<details class="panel review-all-panel" id="allReviewPanel">' +
         '<summary class="panel-title review-all-sum">全部题目回顾（' + total + ' 题）</summary>' +
-        '<div class="review-list">' + S.results.map(function (r, i) { return reviewItem({ q: r.q, selected: r.selected, correct: r.correct, no: i + 1 }, true); }).join('') + '</div>' +
+        '<div class="review-list">' + allRows.map(function (r) { return reviewItem(r, true); }).join('') + '</div>' +
       '</details>' +
       '<div class="result-actions">' +
         '<button class="btn primary" id="againBtn" type="button">' + againLabel + '</button>' +
