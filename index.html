@@ -10,6 +10,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231a2220'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23f7f6f2' font-family='serif' font-weight='700'%3E%E5%88%B7%3C/text%3E%3C/svg%3E">
 <title>复习刷题 · 毛概 / 马原</title>
+<script>
+  /* 尽早应用已保存的外观主题，避免首屏闪烁 */
+  try { var _t = localStorage.getItem('review_theme_v1'); if (_t === 'light' || _t === 'dark' || _t === 'system') document.documentElement.setAttribute('data-theme', _t); } catch (e) {}
+</script>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -50,6 +54,7 @@
     --amber-bg: #fbf3e2;
     --amber-line: #e7c989;
     --amber-badge: #f0d9a6;
+    --app-glow: color-mix(in srgb, var(--accent-soft) 70%, var(--app));
     --shadow: 0 12px 30px rgba(20, 30, 26, .12);
     --shadow-sm: 0 2px 10px rgba(20, 30, 26, .05);
     --radius: 24px;
@@ -60,8 +65,9 @@
   body[data-subject="mao"] { --accent: #9a2e24; --accent-strong: #7d241c; --accent-soft: #f6e7e3; --accent-track: #ecd4cf; }
   body[data-subject="marx"] { --accent: #285b88; --accent-strong: #1e4669; --accent-soft: #e6eff6; --accent-track: #cbdde9; }
 
+  /* 深色配色：系统深色（未手动指定浅 / 深）时自动启用，或用户手动选择「深色」时启用 */
   @media (prefers-color-scheme: dark) {
-    :root {
+    html:not([data-theme="light"]):not([data-theme="dark"]) {
       --bg: #0a0d0c;
       --app: #121614;
       --surface: #1b211e;
@@ -92,14 +98,52 @@
       --amber-bg: #2b2312;
       --amber-line: #5c471f;
       --amber-badge: #4a3a17;
+      --app-glow: color-mix(in srgb, var(--accent-soft) 60%, var(--app));
       --shadow: 0 12px 30px rgba(0, 0, 0, .4);
       --shadow-sm: none;
     }
-    body[data-subject="mao"] { --accent: #d07062; --accent-strong: #e58f82; --accent-soft: #33201d; --accent-track: #4e302b;
-      --accent-solid: #9c4034; --accent-solid-strong: #85342a; --hero-from: #842c24; --hero-to: #66201a; --hero-ink: #66201a; }
-    body[data-subject="marx"] { --accent: #6fa3cf; --accent-strong: #8fbde3; --accent-soft: #1b2a37; --accent-track: #2b4257;
-      --accent-solid: #2f6a9e; --accent-solid-strong: #265781; --hero-from: #295f8d; --hero-to: #1d4566; --hero-ink: #1d4566; }
+    html:not([data-theme="light"]):not([data-theme="dark"]) body[data-subject="mao"] { --accent: #d07062; --accent-strong: #e58f82; --accent-soft: #33201d; --accent-track: #4e302b; --accent-solid: #9c4034; --accent-solid-strong: #85342a; --hero-from: #842c24; --hero-to: #66201a; --hero-ink: #66201a; }
+    html:not([data-theme="light"]):not([data-theme="dark"]) body[data-subject="marx"] { --accent: #6fa3cf; --accent-strong: #8fbde3; --accent-soft: #1b2a37; --accent-track: #2b4257; --accent-solid: #2f6a9e; --accent-solid-strong: #265781; --hero-from: #295f8d; --hero-to: #1d4566; --hero-ink: #1d4566; }
   }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0a0d0c;
+    --app: #121614;
+    --surface: #1b211e;
+    --surface-2: #222925;
+    --ink: #eef2f0;
+    --ink-2: #c7d1cd;
+    --muted: #93a09b;
+    --line: #2b3430;
+    --line-strong: #3b4641;
+    --accent: #55b58a;
+    --accent-strong: #7fcca8;
+    --accent-soft: #16291f;
+    --accent-track: #274235;
+    --accent-solid: #1f7a56;
+    --accent-solid-strong: #186547;
+    --hero-from: #1f6b4c;
+    --hero-to: #16513a;
+    --hero-ink: #145239;
+    --good-solid: #1e7a35;
+    --bad-solid: #b5443b;
+    --good: #5cc476;
+    --good-bg: #162c1d;
+    --good-line: #2d5a38;
+    --bad: #ef7d73;
+    --bad-bg: #321c1a;
+    --bad-line: #693a35;
+    --amber: #e6c073;
+    --amber-bg: #2b2312;
+    --amber-line: #5c471f;
+    --amber-badge: #4a3a17;
+    --app-glow: color-mix(in srgb, var(--accent-soft) 60%, var(--app));
+    --shadow: 0 12px 30px rgba(0, 0, 0, .4);
+    --shadow-sm: none;
+  }
+  html[data-theme="dark"] body[data-subject="mao"] { --accent: #d07062; --accent-strong: #e58f82; --accent-soft: #33201d; --accent-track: #4e302b; --accent-solid: #9c4034; --accent-solid-strong: #85342a; --hero-from: #842c24; --hero-to: #66201a; --hero-ink: #66201a; }
+  html[data-theme="dark"] body[data-subject="marx"] { --accent: #6fa3cf; --accent-strong: #8fbde3; --accent-soft: #1b2a37; --accent-track: #2b4257; --accent-solid: #2f6a9e; --accent-solid-strong: #265781; --hero-from: #295f8d; --hero-to: #1d4566; --hero-ink: #1d4566; }
+  html[data-theme="light"] { color-scheme: light; }
 
   body {
     font-family: var(--sans);
@@ -120,14 +164,11 @@
     min-height: 100vh;
     min-height: 100dvh;
     background:
-      radial-gradient(120% 420px at 50% 0%, color-mix(in srgb, var(--accent-soft) 70%, var(--app)) 0%, transparent 72%) no-repeat,
+      radial-gradient(120% 420px at 50% 0%, var(--app-glow) 0%, transparent 72%) no-repeat,
       var(--app);
     position: relative;
     padding-bottom: calc(86px + env(safe-area-inset-bottom));
     box-shadow: 0 0 90px rgba(20, 30, 26, .10);
-  }
-  @media (prefers-color-scheme: dark) {
-    .app-shell { background: radial-gradient(120% 420px at 50% 0%, color-mix(in srgb, var(--accent-soft) 60%, var(--app)) 0%, transparent 72%) no-repeat, var(--app); }
   }
   body.nav-hidden .app-shell { padding-bottom: 28px; }
   body.nav-hidden .tabbar { display: none; }
@@ -229,9 +270,11 @@
   .subject-card[data-subject="mao"] { --card-accent: #9a2e24; --card-soft: #f6e7e3; }
   .subject-card[data-subject="marx"] { --card-accent: #285b88; --card-soft: #e6eff6; }
   @media (prefers-color-scheme: dark) {
-    .subject-card[data-subject="mao"] { --card-accent: #d97364; --card-soft: #33201d; }
-    .subject-card[data-subject="marx"] { --card-accent: #7fb0da; --card-soft: #1b2a37; }
+    html:not([data-theme="light"]):not([data-theme="dark"]) .subject-card[data-subject="mao"] { --card-accent: #d97364; --card-soft: #33201d; }
+    html:not([data-theme="light"]):not([data-theme="dark"]) .subject-card[data-subject="marx"] { --card-accent: #7fb0da; --card-soft: #1b2a37; }
   }
+  html[data-theme="dark"] .subject-card[data-subject="mao"] { --card-accent: #d97364; --card-soft: #33201d; }
+  html[data-theme="dark"] .subject-card[data-subject="marx"] { --card-accent: #7fb0da; --card-soft: #1b2a37; }
   .subject-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--card-accent); }
   .subject-card::after {
     content: ""; position: absolute; right: -70px; top: -70px; width: 200px; height: 200px; border-radius: 50%;
@@ -305,9 +348,11 @@
   .badge.type-multi { background: #f8ecd8; color: #8a5a0b; }
   .badge.type-judge { background: #e6f1ea; color: #1f6a3b; }
   @media (prefers-color-scheme: dark) {
-    .badge.type-multi { background: #33270f; color: #e7b563; }
-    .badge.type-judge { background: #142b1e; color: #7bc799; }
+    html:not([data-theme="light"]):not([data-theme="dark"]) .badge.type-multi { background: #33270f; color: #e7b563; }
+    html:not([data-theme="light"]):not([data-theme="dark"]) .badge.type-judge { background: #142b1e; color: #7bc799; }
   }
+  html[data-theme="dark"] .badge.type-multi { background: #33270f; color: #e7b563; }
+  html[data-theme="dark"] .badge.type-judge { background: #142b1e; color: #7bc799; }
   .badge.sm { font-size: 11px; padding: 2px 8px; }
   .qsrc { font-size: 12px; color: var(--muted); }
   .qpts { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); padding: 1px 8px; border-radius: 999px; }
@@ -481,6 +526,14 @@
   .menu-right b { color: var(--ink); font-weight: 600; }
   .menu-item.danger { color: var(--bad); }
   .profile-tip { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 14px 4px 0; }
+  .theme-panel { padding: 14px 14px 12px; }
+  .theme-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px 10px; }
+  .theme-label { font-size: 14.5px; font-weight: 700; color: var(--ink); }
+  .theme-now { font-size: 12px; color: var(--muted); }
+  .theme-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; }
+  .theme-opt { border: 1px solid transparent; background: transparent; border-radius: 999px; padding: 8px 6px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; transition: background-color .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  .theme-opt.is-on { background: var(--surface); border-color: var(--line-strong); color: var(--accent-strong); font-weight: 700; box-shadow: var(--shadow-sm); }
+  .theme-tip { margin: 9px 2px 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
 
   /* ---------------- bottom tab bar ---------------- */
   .tabbar {
@@ -535,6 +588,7 @@
     .link-btn:hover { color: var(--ink); }
     .link-btn.is-strong:hover { background: var(--accent-track); }
     .scope-select:hover { border-color: var(--accent-track); }
+    .theme-opt:hover:not(.is-on) { color: var(--ink); background: color-mix(in srgb, var(--surface) 60%, transparent); }
     .brand:hover .brand-mark { transform: rotate(-5deg); }
     .menu-item.danger:hover { background: var(--bad-bg); }
   }
@@ -835,6 +889,32 @@
     window.scrollTo(0, 0);
     return true;
   }
+
+  /* ================= 外观主题（跟随系统 / 浅色 / 深色） ================= */
+  var THEME_KEY = 'review_theme_v1';
+  var THEME = 'system';
+  try { var tRaw = localStorage.getItem(THEME_KEY); if (tRaw === 'light' || tRaw === 'dark' || tRaw === 'system') THEME = tRaw; } catch (e) {}
+  var THEME_LABEL = { system: '跟随系统', light: '浅色', dark: '深色' };
+  var themeMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function applyTheme() {
+    var html = document.documentElement;
+    html.setAttribute('data-theme', THEME);   // system / light / dark；CSS 里 system 时按系统偏好生效
+    var dark = THEME === 'dark' || (THEME === 'system' && !!(themeMq && themeMq.matches));
+    var color = dark ? '#121614' : '#f7f6f2';
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', color);
+  }
+  function setTheme(t) {
+    THEME = (t === 'light' || t === 'dark') ? t : 'system';
+    try { localStorage.setItem(THEME_KEY, THEME); } catch (e) {}
+    applyTheme();
+  }
+  if (themeMq) {
+    var onThemeMq = function () { if (THEME === 'system') applyTheme(); };
+    if (themeMq.addEventListener) themeMq.addEventListener('change', onThemeMq);
+    else if (themeMq.addListener) themeMq.addListener(onThemeMq);
+  }
+  applyTheme();
 
   /* ================= state & helpers ================= */
   var S = {
@@ -1945,12 +2025,28 @@
         '<div class="tile"><div class="tile-label">错题本</div><div class="tile-value">' + wbCount() + ' 题</div></div>' +
         '<div class="tile"><div class="tile-label">今日复习</div><div class="tile-value">' + st.todayReviewed + ' 题</div></div>' +
       '</div>' +
+      '<div class="panel theme-panel">' +
+        '<div class="theme-head"><span class="theme-label">外观主题</span><span class="theme-now">' + THEME_LABEL[THEME] + '</span></div>' +
+        '<div class="theme-seg" role="group" aria-label="外观主题">' +
+          ['system', 'light', 'dark'].map(function (t) {
+            var on = THEME === t;
+            return '<button type="button" class="theme-opt' + (on ? ' is-on' : '') + '" data-theme-opt="' + t + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + THEME_LABEL[t] + '</button>';
+          }).join('') +
+        '</div>' +
+        '<p class="theme-tip">「跟随系统」会随手机 / 电脑的深色模式自动切换；也可以固定用浅色或深色。</p>' +
+      '</div>' +
       '<div class="panel menu-list">' +
         (PENDING_QS.length ? '<button class="menu-item" id="menuPending" type="button"><span>待确定</span><span class="menu-right"><b>' + PENDING_QS.length + ' 题</b> ›</span></button>' : '') +
         '<button class="menu-item" id="menuWrong" type="button"><span>错题本</span><span class="menu-right"><b>' + wbCount() + ' 题</b> ›</span></button>' +
         '<button class="menu-item danger" id="menuReset" type="button"><span>清空学习数据</span><span class="menu-right">›</span></button>' +
       '</div>' +
       '<p class="profile-tip">题库共 ' + QS.length + ' 题（毛概 ' + BANK.stats.mao.total + ' · 马原 ' + BANK.stats.marx.total + '）。清空学习数据会同时清空错题本、复习记忆进度、未完成的做题进度和今日复习记录，且无法恢复。</p>';
+    wrap.querySelectorAll('[data-theme-opt]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setTheme(btn.getAttribute('data-theme-opt'));
+        renderProfile();
+      });
+    });
     if ($('#menuPending', wrap)) $('#menuPending', wrap).addEventListener('click', openPending);
     $('#menuWrong', wrap).addEventListener('click', function () { switchTab('wrong'); });
     $('#menuReset', wrap).addEventListener('click', function () {
