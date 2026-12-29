@@ -248,6 +248,10 @@
   .quiz-subline { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 2px 12px; color: var(--muted); font-size: 12px; }
   .sub-right { display: inline-flex; align-items: center; gap: 10px; }
   .kbd-hint { white-space: nowrap; }
+  .peek-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; margin: 10px 0 12px; padding: 9px 12px; border-radius: 16px; background: var(--accent-soft); border: 1px solid var(--accent-track); color: var(--accent-strong); font-size: 12.5px; font-weight: 700; }
+  .peek-nav { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .peek-nav .btn { padding: 5px 11px; font-size: 12.5px; }
+  .peek-note { margin: -4px 2px 12px; font-size: 12px; color: var(--muted); line-height: 1.6; }
 
   .qcard { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 20px 18px 18px; box-shadow: var(--shadow-sm); }
   .qmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 10px; }
@@ -518,8 +522,8 @@
   /* ================= 艾宾浩斯复习记忆（localStorage） ================= */
   var MEM_KEY = 'review_memory_v1';
   var DAY = 24 * 60 * 60 * 1000;
-  var SRS_GAPS = [1, 2, 4, 7, 15, 30];   // 各阶段距下次复习的天数
-  var SRS_MASTER = 6;                     // 走过 6 阶即「已掌握」
+  var SRS_GAPS = [1, 2, 4];               // 各阶段距下次复习的天数（1+2+4 = 7 天，一周内完成）
+  var SRS_MASTER = 3;                     // 走过 3 阶（第 1、3、7 天复习）即「已掌握」
   var MEM = { q: {}, daily: {} };
   try {
     var rawMem = JSON.parse(localStorage.getItem(MEM_KEY) || '{}') || {};
@@ -533,6 +537,19 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
   function fmtDate(ts) { var d = new Date(ts); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; }
+  /* 记忆周期已缩短为一周（1/2/4 天，共 7 天）：把旧的 6 阶数据迁移到新周期 */
+  (function memMigrate() {
+    var changed = false, today = startOfDay(Date.now());
+    Object.keys(MEM.q).forEach(function (id) {
+      var e = MEM.q[id];
+      if (!e || e.mastered) return;
+      if ((e.state || 0) >= SRS_MASTER) { e.state = SRS_MASTER - 1; changed = true; }
+      var st = Math.max(0, Math.min(SRS_MASTER - 1, e.state || 0));
+      var maxDue = today + SRS_GAPS[st] * DAY;
+      if (e.dueAt && e.dueAt > maxDue) { e.dueAt = maxDue; changed = true; }
+    });
+    if (changed) memSave();
+  })();
   function memDueIds() {
     var now = Date.now();
     return Object.keys(MEM.q).filter(function (id) {
@@ -550,7 +567,8 @@
       .sort(function (a, b) { return a.dueAt - b.dueAt; });
   }
   function memStats() {
-    var learned = 0, mastered = 0, buckets = [0, 0, 0, 0, 0, 0, 0];
+    var learned = 0, mastered = 0, buckets = [];
+    for (var bi = 0; bi <= SRS_MASTER; bi++) buckets.push(0);
     Object.keys(MEM.q).forEach(function (id) {
       if (!QID[id]) return;
       var e = MEM.q[id];
@@ -658,7 +676,7 @@
   var S = {
     view: 'home', subject: null, mode: null, ptype: null,
     queue: [], idx: 0, pending: [], answered: false, results: [], startTs: 0, elapsed: 0,
-    pendingBack: 'home'
+    pendingBack: 'home', peek: null, _stash: null
   };
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var VIEWS = {
@@ -698,6 +716,7 @@
 
   /* ================= shell: show / top / tabbar ================= */
   function show(name) {
+    if (name !== 'quiz' && S.peek != null) { S.peek = null; S._stash = null; }
     Object.keys(VIEWS).forEach(function (k) { VIEWS[k].hidden = (k !== name); });
     S.view = name;
     document.body.classList.toggle('nav-hidden', !TOP_LEVEL[name]);
@@ -1003,15 +1022,17 @@
   }
 
   /* ================= quiz ================= */
-  function renderQuestion() {
-    var q = S.queue[S.idx];
-    var total = S.queue.length;
-    var isSim = S.mode === 'sim';
-    var isWrongMode = S.mode === 'wrong';
-    var isReview = S.mode === 'review';
-    var quizTitle = isReview ? '复习 · 艾宾浩斯记忆曲线'
+  function quizTitleText() {
+    var isSim = S.mode === 'sim', isWrongMode = S.mode === 'wrong', isReview = S.mode === 'review';
+    return isReview ? '复习 · 艾宾浩斯记忆曲线'
       : isWrongMode ? ((S.subject ? esc(SUBJECTS[S.subject].name) + ' · ' : '') + '错题重练')
       : esc(SUBJECTS[S.subject].name) + ' · ' + (isSim ? '模拟训练' : '练习模式 · ' + TYPE_LABEL[S.ptype]);
+  }
+  function renderQuestion() {
+    S.peek = null; S._stash = null;
+    var q = S.queue[S.idx];
+    var total = S.queue.length;
+    var quizTitle = quizTitleText();
     var done = S.results.length;
     var ok = S.results.filter(function (r) { return r.correct; }).length;
     var pct = total ? Math.round(done / total * 100) : 0;
@@ -1023,7 +1044,7 @@
         '<div class="quiz-count">第 <b id="qIdx">' + (S.idx + 1) + '</b> / ' + total + ' 题</div>' +
       '</div>' +
       '<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '"><div class="progress-fill" id="progressFill" style="width:' + pct + '%"></div></div>' +
-      '<div class="quiz-subline"><span id="subStats">已答 ' + done + ' 题 · 正确 ' + ok + ' 题</span><span class="sub-right"><button type="button" class="link-btn" id="restartBtn">重新开始</button><span class="kbd-hint">键盘：A–E 选择 · Enter 提交 / 下一题</span></span></div>' +
+      '<div class="quiz-subline"><span id="subStats">已答 ' + done + ' 题 · 正确 ' + ok + ' 题</span><span class="sub-right">' + (S.idx > 0 ? '<button type="button" class="link-btn" id="prevBtn">查看上一题</button>' : '') + '<button type="button" class="link-btn" id="restartBtn">重新开始</button><span class="kbd-hint">键盘：A–E 选择 · Enter 提交 / 下一题</span></span></div>' +
       '<article class="qcard" id="qcard">' +
         '<div class="qmeta">' +
           '<span class="badge type-' + q.type + '">' + TYPE_LABEL[q.type] + '</span>' +
@@ -1050,11 +1071,94 @@
       '<div id="feedbackHost" aria-live="polite"></div>';
     $('#quitBtn', wrap).addEventListener('click', quitQuiz);
     $('#restartBtn', wrap).addEventListener('click', restartQuiz);
+    var pv = $('#prevBtn', wrap);
+    if (pv) pv.addEventListener('click', function () { openPeek(S.idx - 1); });
     wrap.querySelectorAll('.opt').forEach(function (btn) {
       btn.addEventListener('click', function () { pickOption(btn.getAttribute('data-key')); });
     });
     var sb = $('#submitBtn', wrap);
     if (sb) sb.addEventListener('click', submitAnswer);
+  }
+
+  /* ---- 查看上一题：只读回看已答过的题，不影响当前作答进度 ---- */
+  function openPeek(idx) {
+    var wrap = VIEWS.quiz;
+    if (idx < 0 || idx >= S.idx || idx >= S.results.length) return;
+    if (S.peek == null) {
+      S._stash = document.createDocumentFragment();
+      while (wrap.firstChild) S._stash.appendChild(wrap.firstChild);
+    }
+    S.peek = idx;
+    renderPeek();
+    window.scrollTo(0, 0);
+  }
+  function closePeek() {
+    var wrap = VIEWS.quiz;
+    if (S.peek == null) return;
+    S.peek = null;
+    wrap.innerHTML = '';
+    if (S._stash) { wrap.appendChild(S._stash); S._stash = null; }
+    window.scrollTo(0, 0);
+  }
+  function renderPeek() {
+    var idx = S.peek;
+    var q = S.queue[idx];
+    var r = S.results[idx];
+    var total = S.queue.length;
+    var done = S.results.length;
+    var ok = S.results.filter(function (x) { return x.correct; }).length;
+    var my = sortLetters(r.selected.join(''));
+    var ans = sortLetters(q.answer);
+    var opts = q.options.map(function (o) {
+      var isAns = q.answer.indexOf(o.key) >= 0;
+      var isSel = r.selected.indexOf(o.key) >= 0;
+      var cls = 'opt' + (isAns ? ' correct' : '') + (isSel && !isAns ? ' wrong' : '') + (!isSel && !isAns ? ' dim' : '');
+      var mark = isAns ? '✓' : (isSel ? '✕' : '');
+      return '<button type="button" class="' + cls + '" disabled><span class="opt-key">' + o.key + '</span><span class="opt-text">' + esc(o.text) + '</span><span class="opt-mark" aria-hidden="true">' + mark + '</span></button>';
+    }).join('');
+    var wrap = VIEWS.quiz;
+    wrap.innerHTML = '' +
+      '<div class="quiz-top">' +
+        '<button class="btn ghost small" id="quitBtn" type="button">← 退出</button>' +
+        '<div class="quiz-title">' + quizTitleText() + '</div>' +
+        '<div class="quiz-count">第 <b id="qIdx">' + (idx + 1) + '</b> / ' + total + ' 题</div>' +
+      '</div>' +
+      '<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '"><div class="progress-fill" style="width:' + Math.round(done / total * 100) + '%"></div></div>' +
+      '<div class="peek-bar" role="status">' +
+        '<span class="peek-label">正在查看上一题 · 只读</span>' +
+        '<span class="peek-nav">' +
+          '<button type="button" class="btn ghost small" id="peekPrevBtn"' + (idx <= 0 ? ' disabled' : '') + '>← 上一题</button>' +
+          '<button type="button" class="btn ghost small" id="peekNextBtn"' + (idx >= S.idx - 1 ? ' disabled' : '') + '>下一题 →</button>' +
+          '<button type="button" class="btn primary small" id="peekBackBtn">返回当前题 →</button>' +
+        '</span>' +
+      '</div>' +
+      '<p class="peek-note">当前已答 ' + done + ' 题 · 正确 ' + ok + ' 题；回看不会改变你的作答进度，看完点「返回当前题」继续作答。</p>' +
+      '<article class="qcard" id="qcard">' +
+        '<div class="qmeta">' +
+          '<span class="badge type-' + q.type + '">' + TYPE_LABEL[q.type] + '</span>' +
+          '<span class="qsrc">' + esc(SUBJECTS[q.subject].name) + ' · ' + esc(q.assignment) + '</span>' +
+          (q.points ? '<span class="qpts">' + q.points + ' 分</span>' : '') +
+          (q.wasWrong ? '<span class="qflag">原作业错题</span>' : '') +
+        '</div>' +
+        '<h2 class="stem">' + esc(q.stem) + '</h2>' +
+        '<div class="options" id="options" role="group" aria-label="选项">' + opts + '</div>' +
+      '</article>' +
+      '<section class="feedback ' + (r.correct ? 'is-correct' : 'is-wrong') + '" role="status">' +
+        '<div class="verdict">' +
+          '<span class="verdict-icon" aria-hidden="true">' + (r.correct ? '✓' : '✕') + '</span>' +
+          '<div>' +
+            '<div class="verdict-title">' + (r.correct ? '回答正确' : '回答错误') + '</div>' +
+            '<div class="verdict-line">我的答案：<b>' + esc(fmtAns(q, my)) + '</b><span class="sep">·</span>正确答案：<b>' + esc(fmtAns(q, ans)) + '</b></div>' +
+          '</div>' +
+        '</div>' +
+        explainBlock(q) +
+        '<div class="next-row"><button type="button" class="btn primary" id="peekBackBtn2">返回当前题（第 ' + (S.idx + 1) + ' / ' + total + ' 题）</button></div>' +
+      '</section>';
+    $('#quitBtn', wrap).addEventListener('click', quitQuiz);
+    $('#peekPrevBtn', wrap).addEventListener('click', function () { if (S.peek > 0) openPeek(S.peek - 1); });
+    $('#peekNextBtn', wrap).addEventListener('click', function () { if (S.peek < S.idx - 1) openPeek(S.peek + 1); });
+    $('#peekBackBtn', wrap).addEventListener('click', closePeek);
+    $('#peekBackBtn2', wrap).addEventListener('click', closePeek);
   }
 
   function pickOption(key) {
@@ -1167,10 +1271,12 @@
         '</div>' +
         (wbNote ? '<div class="wb-note">' + wbNote + '</div>' : '') +
         explainBlock(q) +
-        '<div class="next-row"><button type="button" class="btn primary" id="nextBtn">' + nextLabel + '</button></div>' +
+        '<div class="next-row">' + (S.idx > 0 ? '<button type="button" class="btn ghost" id="prevBtn2" style="margin-bottom:8px">查看上一题</button>' : '') + '<button type="button" class="btn primary" id="nextBtn">' + nextLabel + '</button></div>' +
       '</section>';
     var nb = $('#nextBtn', host);
     nb.addEventListener('click', nextQuestion);
+    var pv2 = $('#prevBtn2', host);
+    if (pv2) pv2.addEventListener('click', function () { openPeek(S.idx - 1); });
     nb.focus({ preventScroll: true });
     window.requestAnimationFrame(function () {
       window.setTimeout(function () { host.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 30);
@@ -1436,9 +1542,9 @@
     var st = memStats();
     var due = st.due;
     var up = memUpcoming();
-    var curveLabels = ['1天', '2天', '4天', '7天', '15天', '30天', '已掌握'];
+    var curveLabels = SRS_GAPS.map(function (g) { return g + '天'; }).concat(['已掌握']);
     var curve = curveLabels.map(function (lb, i) {
-      return '<div class="curve-step' + (i === 6 ? ' is-master' : '') + '"><b>' + lb + '</b><span>' + st.buckets[i] + ' 题</span></div>';
+      return '<div class="curve-step' + (i === SRS_MASTER ? ' is-master' : '') + '"><b>' + lb + '</b><span>' + st.buckets[i] + ' 题</span></div>';
     }).join('');
     var actions = '';
     var rvInfo = sessInfo('r');
@@ -1462,7 +1568,7 @@
         '<div class="back-row"><button class="btn ghost small" id="rvBack" type="button">← 首页</button></div>' +
         '<p class="eyebrow">艾宾浩斯记忆曲线</p>' +
         '<h1 class="page-title">复习</h1>' +
-        '<p class="lede">答过的题会进入记忆曲线：答对一次前进一阶，答错回到第 1 阶，间隔依次为 1、2、4、7、15、30 天，走完 6 阶即「已掌握」。</p>' +
+        '<p class="lede">答过的题会进入记忆曲线：答对一次前进一阶，答错回到第 1 阶。间隔依次为 1、2、4 天——也就是学完后第 1、3、7 天各复习一次，一周内走完 3 阶即「已掌握」。</p>' +
       '</div>' +
       '<div class="rv-hero">' +
         '<p class="rv-label">今日待复习</p>' +
@@ -1559,6 +1665,11 @@
   document.addEventListener('keydown', function (e) {
     if (S.view !== 'quiz') return;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (S.peek != null) {
+      if (e.key === 'Escape' || e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); closePeek(); }
+      else if (e.key === 'ArrowLeft' && S.peek > 0) { e.preventDefault(); openPeek(S.peek - 1); }
+      return;
+    }
     if (e.key === 'Enter') {
       if (S.answered) { e.preventDefault(); nextQuestion(); return; }
       var q = S.queue[S.idx];
