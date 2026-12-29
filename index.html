@@ -394,6 +394,22 @@
   .rv-hero .btn { background: #fff; color: var(--accent-strong); border-color: transparent; box-shadow: none; }
   .rv-hero .btn.ghost { background: rgba(255, 255, 255, .16); color: #fff; border-color: rgba(255, 255, 255, .45); }
   .rv-tip { margin: 0 0 12px; font-size: 13px; opacity: .92; line-height: 1.7; }
+  .rv-rows { display: flex; flex-direction: column; gap: 8px; }
+  .rv-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+  .rv-row-main { min-width: 0; }
+  .rv-row-name { font-size: 14.5px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 6px; line-height: 1.4; }
+  .rv-row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+  .rv-row-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
+  .rv-row-actions .btn { padding: 5px 11px; font-size: 12.5px; white-space: nowrap; }
+  .rv-none { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .rv-count-chip { flex: 0 0 auto; font-size: 11.5px; font-weight: 700; color: var(--accent-strong); background: var(--accent-soft); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .rv-hero .rv-rows { margin-top: 2px; }
+  .rv-hero .rv-row { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); }
+  .rv-hero .rv-row-name { color: #fff; }
+  .rv-hero .rv-row-desc { color: rgba(255, 255, 255, .85); }
+  .rv-hero .rv-count-chip { color: #fff; background: rgba(255, 255, 255, .24); }
+  .rv-hero .rv-row-actions .btn { box-shadow: none; }
+  .rv-hero .rv-none { color: rgba(255, 255, 255, .8); }
   .curve { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 2px 0 4px; }
   .curve-step { min-width: 0; text-align: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 8px 4px; }
   .curve-step b { display: block; font-size: 13px; font-weight: 700; line-height: 1.4; }
@@ -551,21 +567,26 @@
     });
     if (changed) memSave();
   })();
-  function memDueIds() {
+  function memDueIds(subject) {
     var now = Date.now();
     return Object.keys(MEM.q).filter(function (id) {
       var e = MEM.q[id];
-      return QID[id] && e && !e.mastered && e.dueAt && e.dueAt <= now;
+      return QID[id] && e && !e.mastered && e.dueAt && e.dueAt <= now && (!subject || QID[id].subject === subject);
     });
   }
-  function memDueCount() { return memDueIds().length; }
-  function memUpcoming() {
+  function memDueCount(subject) { return memDueIds(subject).length; }
+  function memUpcoming(subject) {
     var now = Date.now();
     return Object.keys(MEM.q).filter(function (id) {
       var e = MEM.q[id];
-      return QID[id] && e && !e.mastered && e.dueAt && e.dueAt > now;
+      return QID[id] && e && !e.mastered && e.dueAt && e.dueAt > now && (!subject || QID[id].subject === subject);
     }).map(function (id) { return { id: id, dueAt: MEM.q[id].dueAt }; })
       .sort(function (a, b) { return a.dueAt - b.dueAt; });
+  }
+  function memLearnedIds(subject) {
+    return Object.keys(MEM.q).filter(function (id) {
+      return QID[id] && MEM.q[id] && (!subject || QID[id].subject === subject);
+    });
   }
   function memStats() {
     var learned = 0, mastered = 0, buckets = [];
@@ -619,15 +640,16 @@
   var SESS_KEY = 'review_sessions_v1';
   var SESS = {};
   try { SESS = JSON.parse(localStorage.getItem(SESS_KEY) || '{}') || {}; } catch (e) { SESS = {}; }
+  if (SESS.r) { delete SESS.r; try { localStorage.setItem(SESS_KEY, JSON.stringify(SESS)); } catch (e) {} }   // 旧版混合科目的复习进度已作废
   function sessPersist() { try { localStorage.setItem(SESS_KEY, JSON.stringify(SESS)); } catch (e) {} }
-  function sessKeyOf(mode, subject, ptype) {
+  function sessKeyOf(mode, subject, ptype, rvKind) {
     if (mode === 'practice') return 'p:' + subject + ':' + ptype;
     if (mode === 'sim') return 's:' + subject;
     if (mode === 'wrong') return 'w:' + (subject || 'all');
-    if (mode === 'review') return 'r';
+    if (mode === 'review') return 'r:' + (rvKind || 'due') + ':' + (subject || 'all');
     return '';
   }
-  function sessKey() { return sessKeyOf(S.mode, S.subject, S.ptype); }
+  function sessKey() { return sessKeyOf(S.mode, S.subject, S.ptype, S.rvKind); }
   function sessDelete(key) { if (key && SESS[key]) { delete SESS[key]; sessPersist(); } }
   function sessSave() {
     var key = sessKey();
@@ -655,12 +677,13 @@
     if (!s) return null;
     return { done: (s.results || []).length, total: s.queue.length, idx: s.idx };
   }
-  function sessResume(key, mode, subject, ptype) {
+  function sessResume(key, mode, subject, ptype, rvKind) {
     var s = sessGet(key);
     if (!s) return false;
     S.mode = mode;
     S.subject = subject || null;
     S.ptype = ptype || null;
+    S.rvKind = rvKind || null;
     S.queue = s.queue.map(function (id) { return QID[id]; });
     S.results = s.results.map(function (r) { return { q: QID[r.q], selected: (r.sel || []).slice(), correct: !!r.ok }; });
     S.idx = s.idx;
@@ -675,9 +698,9 @@
 
   /* ================= state & helpers ================= */
   var S = {
-    view: 'home', subject: null, mode: null, ptype: null,
+    view: 'home', subject: null, mode: null, ptype: null, rvKind: null,
     queue: [], idx: 0, pending: [], answered: false, results: [], startTs: 0, elapsed: 0,
-    pendingBack: 'home', peek: null, _stash: null
+    pendingBack: 'home', peek: null, _stash: null, fromReview: false
   };
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var VIEWS = {
@@ -997,22 +1020,38 @@
     S.queue = shuffle(ids.map(function (id) { return QID[id]; }));
     initQuiz();
   }
-  function startReview(forceNew) {
-    if (!forceNew && sessResume('r', 'review', null, null)) return;
-    var ids = memDueIds();
-    if (!ids.length) { sessDelete('r'); return; }
-    sessDelete('r');
-    S.subject = null; S.mode = 'review'; S.ptype = null;
-    S.queue = shuffle(ids.map(function (id) { return QID[id]; }));
+  /* 复习分科目、分类型：
+     kind = 'due'（今日到期 · 记忆曲线）| 'early'（提前复习最近到期）| 'all'（做过的全部题） */
+  function reviewIdsOf(kind, subject) {
+    if (kind === 'due') return memDueIds(subject);
+    if (kind === 'early') return memUpcoming(subject).slice(0, 10).map(function (e) { return e.id; });
+    return memLearnedIds(subject);
+  }
+  function startReviewKind(kind, subject, forceNew) {
+    var key = sessKeyOf('review', subject, null, kind);
+    if (!forceNew && sessResume(key, 'review', subject, null, kind)) return;
+    var ids = reviewIdsOf(kind, subject);
+    if (!ids.length) { sessDelete(key); return; }
+    sessDelete(key);
+    S.mode = 'review'; S.rvKind = kind; S.subject = subject || null; S.ptype = null;
+    if (kind === 'all') {
+      // 先复习最早到期的，已掌握的排最后
+      ids = ids.slice().sort(function (a, b) {
+        var ea = MEM.q[a], eb = MEM.q[b];
+        var da = ea.dueAt == null ? Infinity : ea.dueAt, db = eb.dueAt == null ? Infinity : eb.dueAt;
+        if (da !== db) return da - db;
+        return (ea.lastAt || 0) - (eb.lastAt || 0);
+      });
+    } else {
+      ids = shuffle(ids);
+    }
+    S.queue = ids.map(function (id) { return QID[id]; });
     initQuiz();
   }
-  function startEarlyReview() {
-    var up = memUpcoming();
-    if (!up.length) return;
-    sessDelete('r');
-    S.subject = null; S.mode = 'review'; S.ptype = null;
-    S.queue = shuffle(up.slice(0, 10).map(function (e) { return QID[e.id]; }));
-    initQuiz();
+  function leaveWrongView() {
+    if (S.fromReview) { renderReview(); show('review'); }
+    else { renderWrongbook(); show('wrong'); }
+    window.scrollTo(0, 0);
   }
   function initQuiz() {
     S.idx = 0; S.pending = []; S.answered = false; S.results = []; S.startTs = Date.now();
@@ -1024,8 +1063,12 @@
   /* ================= quiz ================= */
   function quizTitleText() {
     var isSim = S.mode === 'sim', isWrongMode = S.mode === 'wrong', isReview = S.mode === 'review';
-    return isReview ? '复习 · 艾宾浩斯记忆曲线'
-      : isWrongMode ? ((S.subject ? esc(SUBJECTS[S.subject].name) + ' · ' : '') + '错题重练')
+    var sname = S.subject ? esc(SUBJECTS[S.subject].name) + ' · ' : '';
+    if (isReview) {
+      var kindLabel = S.rvKind === 'early' ? '提前复习' : (S.rvKind === 'all' ? '复习已做题' : '复习');
+      return sname + kindLabel;
+    }
+    return isWrongMode ? (sname + '错题重练')
       : esc(SUBJECTS[S.subject].name) + ' · ' + (isSim ? '模拟训练' : '练习模式 · ' + TYPE_LABEL[S.ptype]);
   }
   function renderQuestion() {
@@ -1300,12 +1343,13 @@
     if (S.mode === 'practice') startPractice(ptype, true);
     else if (S.mode === 'sim') startSim(true);
     else if (S.mode === 'wrong') {
-      if (!wbIds(subject).length) { sessDelete(sessKeyOf('wrong', subject, null)); renderWrongbook(); show('wrong'); window.scrollTo(0, 0); }
+      if (!wbIds(subject).length) { sessDelete(sessKeyOf('wrong', subject, null)); leaveWrongView(); }
       else startWrongbook(subject, true);
     }
     else if (S.mode === 'review') {
-      if (!memDueIds().length) { sessDelete('r'); renderReview(); show('review'); window.scrollTo(0, 0); }
-      else startReview(true);
+      var kind = S.rvKind || 'due';
+      if (!reviewIdsOf(kind, subject).length) { sessDelete(sessKeyOf('review', subject, null, kind)); renderReview(); show('review'); window.scrollTo(0, 0); }
+      else startReviewKind(kind, subject, true);
     }
   }
 
@@ -1314,7 +1358,7 @@
       if (!window.confirm('确定退出本次模拟训练吗？已答进度会保存，下次进入可继续。')) return;
     }
     sessSave();
-    if (S.mode === 'wrong') { renderWrongbook(); show('wrong'); }
+    if (S.mode === 'wrong') { leaveWrongView(); }
     else if (S.mode === 'review') { renderReview(); show('review'); }
     else if (S.mode === 'practice') { renderPtype(); show('ptype'); }
     else { renderMode(); show('mode'); }
@@ -1364,7 +1408,10 @@
       : '练习模式 · ' + TYPE_LABEL[S.ptype] + ' · 本轮正确率';
     var eyebrow = (s ? esc(s.name) + ' · ' : '') + (isSim ? '模拟训练' : (isWrongMode ? '错题重练' : (isReview ? '复习 · 艾宾浩斯记忆曲线' : '练习模式 · ' + TYPE_LABEL[S.ptype])));
     var resultTitle = isSim ? '模拟训练完成' : (isWrongMode ? '错题重练完成' : (isReview ? '本轮复习完成' : '本轮练习完成'));
-    var againLabel = isSim ? '再来一次模拟' : (isWrongMode ? '再练错题' : (isReview ? '继续复习' : '再练一轮'));
+    var againLabel = isSim ? '再来一次模拟'
+      : isWrongMode ? '再练错题'
+      : isReview ? (S.rvKind === 'all' ? '再复习一遍全部已做题' : (S.rvKind === 'early' ? '再提前复习一轮' : '继续复习'))
+      : '再练一轮';
     var toModeLabel = isWrongMode ? '返回错题本' : (isReview ? '返回复习' : '返回模式选择');
 
     function reviewItem(r) {
@@ -1424,17 +1471,18 @@
     $('#againBtn', wrap).addEventListener('click', function () {
       if (S.mode === 'sim') { startSim(true); }
       else if (S.mode === 'wrong') {
-        if (!wbIds(S.subject).length) { renderWrongbook(); show('wrong'); window.scrollTo(0, 0); }
+        if (!wbIds(S.subject).length) { leaveWrongView(); }
         else startWrongbook(S.subject, true);
       }
       else if (S.mode === 'review') {
-        if (!memDueIds().length) { renderReview(); show('review'); window.scrollTo(0, 0); }
-        else startReview(true);
+        var rk = S.rvKind || 'due', rsub = S.subject;
+        if (!reviewIdsOf(rk, rsub).length) { renderReview(); show('review'); window.scrollTo(0, 0); }
+        else startReviewKind(rk, rsub, true);
       }
       else { startPractice(S.ptype, true); }
     });
     $('#toModeBtn', wrap).addEventListener('click', function () {
-      if (S.mode === 'wrong') { renderWrongbook(); show('wrong'); }
+      if (S.mode === 'wrong') { leaveWrongView(); return; }
       else if (S.mode === 'review') { renderReview(); show('review'); }
       else { renderMode(); show('mode'); }
       window.scrollTo(0, 0);
@@ -1510,11 +1558,11 @@
         '</div></section>';
     });
     wrap.innerHTML = html;
-    $('#wbRedoAll', wrap).addEventListener('click', function () { startWrongbook(null); });
+    $('#wbRedoAll', wrap).addEventListener('click', function () { S.fromReview = false; startWrongbook(null); });
     var wra = $('#wbRestartAll', wrap);
     if (wra) wra.addEventListener('click', function () {
       if (!window.confirm('重新开始重练吗？上次重练进度将清空。')) return;
-      startWrongbook(null, true);
+      S.fromReview = false; startWrongbook(null, true);
     });
     $('#wbClear', wrap).addEventListener('click', function () {
       if (!window.confirm('确定清空错题本吗？共 ' + wbCount() + ' 题，清空后无法恢复。')) return;
@@ -1525,7 +1573,7 @@
       renderTop(); renderWrongbook();
     });
     wrap.querySelectorAll('[data-wb-redo]').forEach(function (btn) {
-      btn.addEventListener('click', function () { startWrongbook(btn.getAttribute('data-wb-redo')); });
+      btn.addEventListener('click', function () { S.fromReview = false; startWrongbook(btn.getAttribute('data-wb-redo')); });
     });
     wrap.querySelectorAll('[data-wb-remove]').forEach(function (btn) {
       btn.addEventListener('click', function (ev) {
@@ -1536,7 +1584,66 @@
     });
   }
 
-  /* ================= 复习（艾宾浩斯） ================= */
+  /* ================= 复习（艾宾浩斯，分科目） ================= */
+  var REVIEW_KINDS = [
+    { kind: 'due',   title: '今日待复习',        pid: 'rvDuePanel' },
+    { kind: 'early', title: '提前复习',          pid: 'rvEarlyPanel' },
+    { kind: 'wrong', title: '复习错题',          pid: 'rvWrongPanel' },
+    { kind: 'all',   title: '复习做过的全部题',  pid: 'rvAllPanel' }
+  ];
+  function rvKindOfPanel(kind) {
+    for (var i = 0; i < REVIEW_KINDS.length; i++) if (REVIEW_KINDS[i].kind === kind) return REVIEW_KINDS[i];
+    return null;
+  }
+  /* 某个复习类型 · 某科目的数据、进度与按钮 */
+  function rvSubjectRow(kind, sub) {
+    var sname = esc(SUBJECTS[sub].name);
+    var n, key, desc, startLabel, act = 'start', info = null;
+    if (kind === 'due') {
+      n = memDueIds(sub).length;
+      key = sessKeyOf('review', sub, null, 'due');
+      desc = n > 0 ? '今日到期 ' + n + ' 题' : '今日无到期题目';
+      startLabel = '开始复习';
+    } else if (kind === 'early') {
+      var upN = memUpcoming(sub).length;
+      n = Math.min(10, upN);
+      key = sessKeyOf('review', sub, null, 'early');
+      desc = upN > 0 ? ('最近将到期 ' + upN + ' 题' + (upN > 10 ? '，每轮最多复习 10 题' : '')) : '暂无将到期的题';
+      startLabel = '提前复习' + (n ? ' ' + n + ' 题' : '');
+    } else if (kind === 'all') {
+      n = memLearnedIds(sub).length;
+      key = sessKeyOf('review', sub, null, 'all');
+      desc = n > 0 ? ('做过 ' + n + ' 题（含已掌握）') : '还没有做过的题';
+      startLabel = '全部复习';
+    } else {
+      n = wbIds(sub).length;
+      key = sessKeyOf('wrong', sub, null);
+      desc = n > 0 ? ('错题本 ' + n + ' 题') : '暂无错题';
+      startLabel = '复习错题';
+    }
+    if (n > 0) info = sessInfo(key);
+    var actions;
+    if (info) {
+      act = 'resume';
+      actions = '<button type="button" class="btn primary" data-rv-act="resume" data-rv-kind="' + kind + '" data-rv-sub="' + sub + '">继续上次 ' + info.done + '/' + info.total + '</button>' +
+                '<button type="button" class="btn ghost" data-rv-act="restart" data-rv-kind="' + kind + '" data-rv-sub="' + sub + '">重新开始</button>';
+    } else if (n > 0) {
+      // 今日待复习/提前复习/全部复习都走记忆曲线复习；错题走错题重练
+      actions = '<button type="button" class="btn primary" data-rv-act="start" data-rv-kind="' + kind + '" data-rv-sub="' + sub + '">' + startLabel + '</button>';
+    } else {
+      actions = '<span class="rv-none">' + (kind === 'due' || kind === 'early' ? '暂无' : '暂无') + '</span>';
+    }
+    return '<div class="rv-row" data-rv-row="' + kind + ':' + sub + '">' +
+      '<div class="rv-row-main">' +
+        '<div class="rv-row-name">' + sname + '</div>' +
+        '<div class="rv-row-desc">' + desc + '</div>' +
+      '</div>' +
+      '<div class="rv-row-actions">' + actions + '</div>' +
+    '</div>';
+  }
+  function rvSubjectRows(kind) {
+    return '<div class="rv-rows">' + ['mao', 'marx'].map(function (sub) { return rvSubjectRow(kind, sub); }).join('') + '</div>';
+  }
   function renderReview() {
     var wrap = VIEWS.review;
     var st = memStats();
@@ -1546,52 +1653,67 @@
     var curve = curveLabels.map(function (lb, i) {
       return '<div class="curve-step' + (i === SRS_MASTER ? ' is-master' : '') + '"><b>' + lb + '</b><span>' + st.buckets[i] + ' 题</span></div>';
     }).join('');
-    var actions = '';
-    var rvInfo = sessInfo('r');
-    if (rvInfo) {
-      actions += '<button class="btn block" id="resumeReviewBtn" type="button">继续上次复习（已答 ' + rvInfo.done + ' / 共 ' + rvInfo.total + ' 题）</button>';
-      if (due > 0) actions += '<button class="btn ghost block" id="restartReviewBtn" type="button" style="margin-top:8px">重新开始复习（' + due + ' 题）</button>';
-    } else if (due > 0) {
-      actions += '<button class="btn block" id="startReviewBtn" type="button">开始复习（' + due + ' 题）</button>';
-    } else if (st.learned === 0) {
-      actions += '<p class="rv-tip">还没有学习记录。先去「刷题」答几道题，答过的题会按记忆曲线自动安排复习。</p>' +
+    var heroTail = '';
+    if (st.learned === 0) {
+      heroTail = '<p class="rv-tip">还没有学习记录。先去「刷题」答几道题，答过的题会按记忆曲线自动安排复习。</p>' +
                  '<button class="btn ghost block" id="rvGoQuiz" type="button">去刷题</button>';
-    } else if (up.length > 0) {
-      var take = Math.min(10, up.length);
-      actions += '<p class="rv-tip">今天没有到期的复习题。最近将到期的有 ' + up.length + ' 题（最早 ' + fmtDate(up[0].dueAt) + '）。</p>' +
-                 '<button class="btn ghost block" id="earlyReviewBtn" type="button">提前复习最近 ' + take + ' 题</button>';
     } else {
-      actions += '<p class="rv-tip">今天没有到期的复习题，已学题目也已全部掌握，明天再来看看吧。</p>';
+      heroTail = rvSubjectRows('due') +
+        (due === 0 ? '<p class="rv-tip" style="margin:10px 0 0">' + (up.length > 0 ? '今天没有到期的复习题，可以在下方「提前复习」里选一科提前复习。' : '今天没有到期的复习题，做过的题也已全部掌握。') + '</p>' : '');
     }
     wrap.innerHTML = '' +
       '<div class="page-head">' +
         '<div class="back-row"><button class="btn ghost small" id="rvBack" type="button">← 首页</button></div>' +
         '<p class="eyebrow">艾宾浩斯记忆曲线</p>' +
         '<h1 class="page-title">复习</h1>' +
-        '<p class="lede">答过的题会进入记忆曲线：答对一次前进一阶，答错回到第 1 阶。间隔依次为 1、2、4 天——也就是学完后第 1、3、7 天各复习一次，一周内走完 3 阶即「已掌握」。</p>' +
+        '<p class="lede">答过的题会进入记忆曲线：答对一次前进一阶，答错回到第 1 阶。间隔依次为 1、2、4 天——也就是学完后第 1、3、7 天各复习一次，一周内走完 3 阶即「已掌握」。复习按科目分开进行（毛泽东 / 马克思），不会混在一起。</p>' +
       '</div>' +
       '<div class="rv-hero">' +
         '<p class="rv-label">今日待复习</p>' +
         '<div class="rv-num">' + due + '<span>题</span></div>' +
         '<p class="rv-meta">已掌握 ' + st.mastered + ' · 累计已学 ' + st.learned + ' · 今日已复习 ' + st.todayReviewed + (st.todayReviewed ? '（答对 ' + st.todayCorrect + '）' : '') + '</p>' +
-        actions +
+        heroTail +
+      '</div>' +
+      '<div class="panel" id="rvEarlyPanel">' +
+        '<h2 class="panel-title">提前复习</h2>' +
+        '<p class="panel-desc">把最近将到期的题提前复习一遍，按科目分开、每科每轮最多 10 题；提前复习答对同样前进一阶。</p>' +
+        rvSubjectRows('early') +
+      '</div>' +
+      '<div class="panel" id="rvWrongPanel">' +
+        '<h2 class="panel-title">复习错题</h2>' +
+        '<p class="panel-desc">错题本里的题按科目集中复习：答对自动移出错题本，答错继续保留。</p>' +
+        rvSubjectRows('wrong') +
+      '</div>' +
+      '<div class="panel" id="rvAllPanel">' +
+        '<h2 class="panel-title">复习做过的全部题</h2>' +
+        '<p class="panel-desc">不管是否到期，把做过的题按科目全部过一遍（先复习最早到期的，已掌握的排最后）；答对按记忆曲线安排下次复习，答错回到第 1 阶。</p>' +
+        rvSubjectRows('all') +
       '</div>' +
       '<div class="panel">' +
         '<h2 class="panel-title">记忆曲线</h2>' +
         '<p class="panel-desc">每格数字为当前处于该阶段的题数：刚学过或答错回到第 1 阶（1 天后再复习），每答对一次就进入下一阶。</p>' +
         '<div class="curve">' + curve + '</div>' +
       '</div>';
-    var b1 = $('#startReviewBtn', wrap);
-    if (b1) b1.addEventListener('click', startReview);
-    var rb = $('#resumeReviewBtn', wrap);
-    if (rb) rb.addEventListener('click', function () { sessResume('r', 'review', null, null); });
-    var rsb = $('#restartReviewBtn', wrap);
-    if (rsb) rsb.addEventListener('click', function () { startReview(true); });
     $('#rvBack', wrap).addEventListener('click', goHome);
-    var b2 = $('#earlyReviewBtn', wrap);
-    if (b2) b2.addEventListener('click', startEarlyReview);
     var b3 = $('#rvGoQuiz', wrap);
     if (b3) b3.addEventListener('click', openSubjectFlow);
+    wrap.querySelectorAll('[data-rv-act]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var kind = btn.getAttribute('data-rv-kind');
+        var sub = btn.getAttribute('data-rv-sub');
+        var act = btn.getAttribute('data-rv-act');
+        var fromReview = (S.view === 'review');
+        if (act === 'resume') {
+          if (kind === 'wrong') { S.fromReview = fromReview; sessResume(sessKeyOf('wrong', sub, null), 'wrong', sub, null); }
+          else sessResume(sessKeyOf('review', sub, null, kind), 'review', sub, null, kind);
+        } else if (kind === 'wrong') {
+          S.fromReview = fromReview;
+          startWrongbook(sub, act === 'restart');
+        } else {
+          startReviewKind(kind, sub, act === 'restart');
+        }
+      });
+    });
   }
 
   /* ================= 我的 ================= */
